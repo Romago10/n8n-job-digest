@@ -1,0 +1,94 @@
+{
+  "name": "Job Digest - Offline Example",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6937cf88-8961-4bb4-81d1-08f123984abc",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fictional local data. No API calls, messages, or credentials.\nreturn [\n  { json: { title: 'Remote Data Analyst', company: 'Example Analytics', description: 'SQL, Python, Excel, Power BI, ETL, automation, GitHub', location: 'Remote', url: 'https://example.com/jobs/analyst' } },\n  { json: { title: 'Remote Data Analyst', company: 'Example Analytics', location: 'Remote', url: 'https://example.com/jobs/analyst' } },\n  { json: { title: 'Remote Reporting Analyst', company: 'Example Reporting', description: 'SQL and Excel', location: 'Remote', url: 'https://example.com/jobs/reporting' } },\n  { json: { title: 'Office Assistant', company: 'Example Office', location: 'On-site', url: 'https://example.com/jobs/office' } }\n];\n"
+      },
+      "id": "441264eb-3471-48cb-a7bd-b4103be46954",
+      "name": "Sample jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node (Run Once for All Items).\n// Edit these terms and the limit to adapt the ranking to your own search.\nconst SKILLS = 'sql,python,excel,tableau,power bi,automation,n8n,github,etl'\n  .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);\nconst BONUS_TERMS = ['remote', 'analyst', 'automation', 'ai'];\nconst TOP_N = 20;\n\nconst normalize = value => String(value ?? '').trim().toLowerCase();\nconst words = value => normalize(value).match(/[a-z0-9]+/g) ?? [];\nfunction containsTerm(text, term) {\n  const haystack = ' ' + words(text).join(' ') + ' ';\n  const needle = words(term).join(' ');\n  return Boolean(needle) && haystack.includes(' ' + needle + ' ');\n}\n\nfunction scoreJob(job) {\n  const tags = Array.isArray(job.tags) ? job.tags : [];\n  const text = [job.title, job.company, job.description, job.location, ...tags]\n    .filter(Boolean).join(' ');\n  const matches = SKILLS.filter(term => containsTerm(text, term)).length;\n  const coverage = matches / Math.max(SKILLS.length, 1);\n  const bonus = BONUS_TERMS.filter(term => containsTerm(text, term)).length * 0.5;\n  return Math.min(10, Math.round(coverage * 10 + bonus));\n}\n\n// De-duplicate within this run using URL, or title/company when URL is absent.\nconst seen = new Set();\nconst results = [];\nfor (const item of $input.all()) {\n  const job = item.json;\n  if (!job || typeof job !== 'object' || !normalize(job.title)) continue;\n  const text = [job.title, job.description, job.location].filter(Boolean).join(' ');\n  // Keyword-based remote filter; manually confirm actual eligibility.\n  if (!containsTerm(text, 'remote')) continue;\n  const url = String(job.url ?? '').trim();\n  const key = url ? 'url:' + url : 'role:' + normalize(job.title) + '::' + normalize(job.company);\n  if (seen.has(key)) continue;\n  seen.add(key);\n  results.push({ json: { ...job, score: scoreJob(job) } });\n}\n\nreturn results.sort((a, b) => b.json.score - a.json.score).slice(0, TOP_N);\n"
+      },
+      "id": "9ee54cfd-57d6-44ce-a005-b86437043dda",
+      "name": "Rank jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node (Run Once for All Items).\nconst escapeHtml = value => String(value ?? '')\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst items = $input.all();\n\nconst rows = items.map((item, i) => {\n  const j = item.json;\n  const title = escapeHtml(j.title || '(no title)');\n  const rawUrl = String(j.url ?? '').trim();\n  // Job data comes from external sources. Display only HTTP(S) links.\n  const validUrl = /^https?:\\/\\/[^\\s\"'<>]+$/i.test(rawUrl);\n  const role = validUrl ? `<a href=\"${escapeHtml(rawUrl)}\">${title}</a>` : title;\n  return `<tr>\n    <td>${i + 1}</td>\n    <td><strong>${escapeHtml(j.score)}/10</strong></td>\n    <td>${role}</td>\n    <td>${escapeHtml(j.company || '')}</td>\n    <td>${escapeHtml(j.location || 'Remote')}</td>\n  </tr>`;\n}).join('');\n\nconst html = `\n  <h2>Job Digest</h2>\n  <table border=\"1\" cellpadding=\"6\" cellspacing=\"0\">\n    <thead><tr><th>#</th><th>Score</th><th>Role</th><th>Company</th><th>Location</th></tr></thead>\n    <tbody>${rows}</tbody>\n  </table>\n`;\n\nreturn [{ json: { subject: `Job Digest (${items.length} roles)`, html } }];\n"
+      },
+      "id": "5e674ab0-c48d-4545-ae8a-381ae74bc1bd",
+      "name": "Preview digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sample jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample jobs": {
+      "main": [
+        [
+          {
+            "node": "Rank jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rank jobs": {
+      "main": [
+        [
+          {
+            "node": "Preview digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
