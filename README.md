@@ -1,152 +1,63 @@
-# n8n Automated Job Search Digest
+# Automated Job Search Digest
 
-![n8n](https://img.shields.io/badge/automation-n8n-blue) 
-![APIs](https://img.shields.io/badge/jobs-API-green) 
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow)
+I originally built this workflow because I was spending a lot of time sorting through job listings that weren't relevant to what I was looking for. I wanted to automate that process and have new listings delivered in a way that made it easier to decide which roles were worth exploring.
 
-Automates multi-source job discovery and sends a scored email digest every 6 hours using **n8n**. The workflow fetches jobs from **JSearch (RapidAPI)** and **RemoteOK**, merges & de-duplicates results, **filters + scores** roles against your skills, then **emails a digest** via Gmail.
+The workflow was designed to run every six hours, collect listings from JSearch (RapidAPI) and RemoteOK, combine and deduplicate the results, rank jobs against a configurable list of skills, and send an HTML email digest through Gmail.
 
-> ⚡️ This is a transferable automation pattern you can adapt for lead gen, competitor monitoring, or compliance checks.
+The parts that are most interesting to me are not specific to job searching. The same pattern of collecting information from different sources, normalizing it, filtering it against defined criteria, and delivering useful results can be applied to other monitoring and reporting problems.
 
----
-
-## ✨ Features
-- **Multi-source fetch:** JSearch (RapidAPI) + RemoteOK.
-- **De-duplication:** Based on URL/title/company.
-- **Filter + Score:** Keyword match against configurable skill set → 0–10 score.
-- **Email Digest:** HTML summary to your inbox on a schedule (default: every 6 hours).
-- **Portable Design:** Swap sources or templates with minimal changes.
-
----
-
-## 🛠 Architecture
-
-The workflow runs every 6 hours, fetches jobs from multiple sources, merges and deduplicates them, applies a keyword-based scoring system, and emails a digest.
+## How it works
 
 ```mermaid
 graph LR
-  A[Every 6 hours] --> B[JSearch API]
-  A --> C[RemoteOK API]
-  B --> D[Merge + Dedup]
-  C --> D[Merge + Dedup]
-  D --> E[Filter + Score]
-  E --> F[Aggregate Digest HTML]
-  F --> G[Gmail Send]
-
+  A[Schedule] --> B[JSearch]
+  A --> C[RemoteOK]
+  B --> D[Normalize and merge]
+  C --> D
+  D --> E[Deduplicate and score]
+  E --> F[Build digest]
+  F --> G[Gmail]
 ```
-*![Workflow Screenshot](docs/img/workflow.png)
-*
 
----
+![Original workflow](docs/img/workflow.png)
 
-## 📩 Example Digest
+## Example digest
 
-<img width="1588" height="584" alt="ea113a07-7c38-4944-a251-52a0cb68864d" src="https://github.com/user-attachments/assets/e3ece613-7d65-4ad2-a09f-37c61b033e8b" />
+<img width="900" alt="Example scored job search email digest" src="https://github.com/user-attachments/assets/e3ece613-7d65-4ad2-a09f-37c61b033e8b" />
 
+## Try the offline example
 
-Here’s a sample of the email digest this workflow generates (simplified & redacted):
+[workflow/offline_demo.json](workflow/offline_demo.json) is a new, inactive example workflow containing fictional jobs, the scoring code, and the digest preview. It has no HTTP request or Gmail nodes, credentials, schedule, or external side effects. It is not an export of my original live workflow.
 
-🔹 Data Analyst — RemoteOK
-Score: 9/10
-Company: Remote First Inc.
-Link: https://remoteok.io/jobs/12345
+Import the JSON in an existing n8n instance and run it manually. The final node previews a subject line and HTML body rather than sending an email. The example uses the standard manual trigger and Code nodes; importing into a live n8n installation still needs to be checked.
 
-🔹 Business Intelligence Analyst — JSearch
-Score: 8/10
-Company: AnalyticsPro
-Link: https://jsearch.com/job/67890
+The underlying JavaScript can also be exercised without n8n or an API. With Node.js 18+ installed, run from the repository root:
 
-🔹 Junior Data Engineer — RemoteOK
-Score: 7/10
-Company: CloudWorks
-Link: https://remoteok.io/jobs/22222
-
-🔹 Reporting Analyst — JSearch
-Score: 7/10
-Company: InsightCorp
-Link: https://jsearch.com/job/33333
-
----
-
-**Subject:** Your Job Digest — 4 New Matches (Scored vs Skills)
-
-**Body:**
-
-## 🚀 Quick Start
-
-### 1) Prerequisites
-- **n8n** (Cloud or self‑hosted; v1+ recommended)
-- **RapidAPI key** for JSearch
-- **Gmail** (OAuth or SMTP; n8n credential)
-- Optional: **Docker** for running n8n locally
-
-### 2) Import the workflow
-1. In n8n, click **Workflows → Import from File**.
-2. Select `workflow/job_digest_workflow.json` (export yours from your n8n editor: **Workflow menu → Export**).
-
-> This repo includes the structure and sample code snippets; export your own JSON so you don’t commit secrets.
-
-### 3) Configure credentials
-- **JSearch (HTTP Request node):**
-  - Method: `GET`
-  - URL: `https://jsearch.p.rapidapi.com/search`
-  - Headers:
-    - `x-rapidapi-key: {{ RAPIDAPI_KEY }}`
-    - `x-rapidapi-host: jsearch.p.rapidapi.com`
-- **RemoteOK (HTTP Request node):**
-  - Method: `GET`
-  - URL: `https://remoteok.io/api`
-- **Gmail (Gmail node):**
-  - From: `{{ GMAIL_FROM }}`
-  - To: `{{ RECIPIENT_EMAIL }}`
-
-> Store secrets in n8n’s **Credentials**. Do not commit real keys to Git.
-
-### 4) Set schedule
-- Add a **Cron** node → Every **6 hours** (or use env var `DIGEST_EVERY_HOURS`).
-
-### 5) Customize scoring & filters
-In your **Filter + Score** Function node, paste/adapt the code in `workflow/scoring.js`.
-
-### 6) Aggregate HTML email
-In your **Aggregate Digest** Function node, paste/adapt the code in `workflow/email_template.js`.
-
-### 7) Test & activate
-- Click **Execute workflow** to test.
-- Review the email; tweak skills/filters.
-- Toggle **Active** to schedule.
-
----
-
-
+```bash
+node --test tests/test_workflow.js
 ```
-## Setup
-1. Clone repo  
-2. Install n8n (Docker or npm)  
-3. Import `workflow/job_digest_workflow.json` into n8n  
-4. Add your API keys and Gmail creds to `.env`  
-5. Start n8n and activate workflow  
 
----
+The tests check scoring, batch deduplication, filtering, digest generation, and handling of untrusted job data.
 
-## 🔐 Security Notes
-- Keep real secrets in **n8n Credentials** or `.env` used by Docker; never commit them.
-- The included `.gitignore` already ignores `.env`, `.n8n/`, etc.
+## Configure a live workflow
 
----
+The original live export is not currently in this repository. To recreate its structure, use the architecture above:
 
-## 📈 Resume/Portfolio Angle
-*Built an n8n automation that fetches, merges, scores, and emails job leads every 6 hours; reduced manual search time ~80% and demonstrated portable automation skills (APIs, scoring, HTML email).*
+1. Create a schedule trigger and configure it for every six hours.
+2. Add HTTP request nodes for JSearch and RemoteOK. Configure the JSearch key using n8n credentials. Inspect each response and normalize listings to individual items with `title`, `company`, `description`, `location`, `url`, and optional `tags` (an array). Exclude any response metadata from the listings.
+3. Merge the normalized streams. Add a Code node in **Run Once for All Items** mode and paste [workflow/scoring.js](workflow/scoring.js). Edit the skill terms and result limit at the top of that file.
+4. Feed the ranked items into a second Code node using [workflow/email_template.js](workflow/email_template.js). If no roles match, the scoring node returns an empty list.
+5. Configure a Gmail node with your own credentials and recipient, using the generated `subject` and `html` fields. Preview and test before enabling the schedule.
 
-## 🔮 Future Enhancements
-- Add salary/location filters  
-- Slack/Discord notifications instead of email  
-- Save results into a database for trend analysis  
-- Power BI dashboard from job data  
+Keep credentials out of version control. The [example environment file](.env.example) contains placeholders for local configuration, not live keys. External API terms, limits and access costs are separate from the repository.
 
----
+## Limitations and next steps
 
-## 📝 License
-MIT — see `LICENSE`.
+- The scoring method is a simple keyword heuristic, not a prediction of hiring suitability. Remote status and role eligibility still need manual review.
+- Deduplication applies within each batch. I would add durable storage to avoid repeating results across scheduled runs.
+- The workflow replaced repeated manual searches with a scheduled digest, but I haven't documented a measured time-saving comparison.
+- A complete sanitized export of the live workflow, with source normalization and delivery configured, is a future addition.
 
-🔗 Featured on [LinkedIn](https://www.linkedin.com/posts/rowan-celestino_automation-ai-dataanalytics-activity-7376020052971565056-w-I3?utm_source=share&utm_medium=member_desktop&rcm=ACoAACzdnukBMOVGkHR3b2WrZfK3RYZkxBuSOIU) — project walkthrough & discussion
+[LinkedIn project walkthrough](https://www.linkedin.com/posts/rowan-celestino_automation-ai-dataanalytics-activity-7376020052971565056-w-I3)
+
+License: [MIT](LICENSE).
